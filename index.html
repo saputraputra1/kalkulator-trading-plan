@@ -1,0 +1,1821 @@
+Pesan error "Gagal menyimpan data (penyimpanan penuh/private)" muncul karena browser Anda sedang dalam **Mode Incognito/Private**, atau pengaturan browser memblokir akses ke `localStorage`. 
+
+Untuk mengatasinya, saya telah menambahkan **Sistem Fallback ke Memory (RAM)**. Jika browser memblokir penyimpanan permanen, aplikasi akan secara otomatis beralih menggunakan memori sementara. Anda tetap bisa menggunakan semua fitur tanpa error, namun data akan hilang saat halaman di-refresh/ditutup (karena sifat mode private).
+
+Silakan salin kode berikut untuk menggantikan file HTML Anda:
+
+```html
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+<meta name="theme-color" content="#060a13">
+<title>Trading Plan Manager</title>
+<style>
+    :root {
+        --bg: #060a13;
+        --bg-soft: #0b1020;
+        --panel: rgba(15, 23, 42, 0.72);
+        --panel-2: rgba(10, 15, 30, 0.88);
+        --line: rgba(148, 163, 184, 0.14);
+        --line-strong: rgba(148, 163, 184, 0.24);
+        --text: #e5eefc;
+        --muted: #94a3b8;
+        --accent: #38bdf8;
+        --accent-2: #8b5cf6;
+        --profit: #22c55e;
+        --loss: #ef4444;
+        --warning: #f59e0b;
+        --shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+        --radius: 20px;
+        --radius-sm: 14px;
+        --sidebar-w: 260px;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+
+    body {
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background:
+            radial-gradient(circle at 15% 20%, rgba(56, 189, 248, 0.12), transparent 28%),
+            radial-gradient(circle at 85% 15%, rgba(139, 92, 246, 0.14), transparent 25%),
+            radial-gradient(circle at 50% 100%, rgba(34, 197, 94, 0.06), transparent 30%),
+            var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+        overflow-x: hidden;
+    }
+
+    button, input, select { font: inherit; }
+
+    .bg-effects { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
+    .orb { position: absolute; border-radius: 50%; filter: blur(70px); opacity: 0.35; animation: floatOrb 16s ease-in-out infinite; }
+    .orb-1 { width: 320px; height: 320px; background: rgba(56, 189, 248, 0.35); top: -80px; left: -60px; }
+    .orb-2 { width: 280px; height: 280px; background: rgba(139, 92, 246, 0.32); top: 120px; right: -80px; animation-delay: -4s; }
+    .orb-3 { width: 240px; height: 240px; background: rgba(34, 197, 94, 0.18); bottom: -80px; left: 35%; animation-delay: -8s; }
+
+    .bg-grid {
+        position: fixed; inset: 0; z-index: 0; pointer-events: none;
+        background-image:
+            linear-gradient(rgba(56,189,248,0.04) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(56,189,248,0.04) 1px, transparent 1px);
+        background-size: 50px 50px;
+        mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+        -webkit-mask-image: radial-gradient(ellipse at center, black 30%, transparent 75%);
+        animation: gridDrift 30s linear infinite;
+    }
+
+    @keyframes gridDrift {
+        from { background-position: 0 0, 0 0; }
+        to { background-position: 50px 50px, 50px 50px; }
+    }
+
+    .scroll-progress {
+        position: fixed; top: 0; left: 0; height: 3px; width: 0%;
+        background: linear-gradient(90deg, var(--accent), var(--accent-2), var(--profit));
+        z-index: 1500;
+        box-shadow: 0 0 12px rgba(56, 189, 248, 0.7);
+        transition: width 0.1s linear;
+    }
+
+    .app {
+        position: relative; z-index: 1;
+        max-width: 1500px; margin: 0 auto;
+        padding: 22px;
+        display: grid;
+        grid-template-columns: var(--sidebar-w) 1fr;
+        gap: 22px;
+        align-items: start;
+    }
+
+    /* ========== Sidebar ========== */
+    .sidebar {
+        position: sticky; top: 22px;
+        background: linear-gradient(160deg, rgba(15, 23, 42, 0.92), rgba(10, 15, 30, 0.85));
+        border: 1px solid var(--line);
+        border-radius: 24px;
+        padding: 22px 16px;
+        backdrop-filter: blur(18px);
+        box-shadow: var(--shadow);
+        overflow: hidden;
+        animation: slideInLeft 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .sidebar::before {
+        content: ""; position: absolute; inset: 0;
+        background: linear-gradient(135deg, rgba(56,189,248,0.08), transparent 40%);
+        pointer-events: none;
+    }
+
+    .sidebar-brand {
+        display: flex; align-items: center; gap: 12px;
+        padding: 6px 10px 18px; margin-bottom: 14px;
+        border-bottom: 1px solid var(--line);
+        position: relative;
+    }
+
+    .brand-icon {
+        width: 48px; height: 48px; border-radius: 14px;
+        display: grid; place-items: center;
+        background: linear-gradient(135deg, var(--accent), var(--accent-2));
+        box-shadow: 0 12px 30px rgba(56, 189, 248, 0.3);
+        animation: pulseGlow 3s ease-in-out infinite;
+        flex-shrink: 0; position: relative;
+    }
+
+    .brand-icon svg { width: 24px; height: 24px; stroke: white; }
+
+    .brand-text h1 {
+        font-size: 1.05rem; line-height: 1.15;
+        background: linear-gradient(90deg, #ffffff, #93c5fd, #c4b5fd);
+        -webkit-background-clip: text; background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-size: 200% auto;
+        animation: gradientShift 5s ease infinite;
+    }
+
+    .brand-text p { color: var(--muted); font-size: 0.72rem; margin-top: 3px; }
+
+    .nav-section-title {
+        color: var(--muted); font-size: 0.68rem;
+        text-transform: uppercase; letter-spacing: 0.14em;
+        padding: 14px 12px 8px; font-weight: 700;
+    }
+
+    .nav-item {
+        display: flex; align-items: center; gap: 12px;
+        padding: 11px 14px; border-radius: 14px;
+        color: var(--muted); cursor: pointer;
+        font-weight: 600; font-size: 0.92rem;
+        border: 1px solid transparent;
+        transition: all 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+        position: relative; overflow: hidden;
+        margin-bottom: 4px;
+    }
+
+    .nav-item::before {
+        content: ""; position: absolute; left: 0; top: 50%;
+        transform: translateY(-50%) scaleY(0);
+        width: 3px; height: 60%;
+        background: linear-gradient(180deg, var(--accent), var(--accent-2));
+        border-radius: 0 3px 3px 0;
+        transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .nav-item:hover {
+        color: var(--text);
+        background: rgba(255, 255, 255, 0.04);
+        transform: translateX(4px);
+    }
+
+    .nav-item.active {
+        color: white;
+        background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(139, 92, 246, 0.18));
+        border-color: rgba(56, 189, 248, 0.3);
+        box-shadow: 0 8px 22px rgba(56, 189, 248, 0.15);
+    }
+
+    .nav-item.active::before { transform: translateY(-50%) scaleY(1); }
+
+    .nav-item svg {
+        width: 19px; height: 19px; flex-shrink: 0;
+        transition: transform 0.3s ease;
+    }
+
+    .nav-item:hover svg { transform: scale(1.15) rotate(-5deg); }
+    .nav-item.active svg { stroke: var(--accent); transform: scale(1.1); }
+
+    .nav-badge {
+        margin-left: auto; font-size: 0.7rem; font-weight: 700;
+        background: rgba(56, 189, 248, 0.15);
+        color: var(--accent);
+        padding: 2px 8px; border-radius: 999px;
+        border: 1px solid rgba(56, 189, 248, 0.2);
+    }
+
+    .sidebar-footer {
+        margin-top: 18px; padding: 14px;
+        border-radius: 16px;
+        background: linear-gradient(135deg, rgba(56, 189, 248, 0.08), rgba(139, 92, 246, 0.08));
+        border: 1px solid var(--line);
+        position: relative; overflow: hidden;
+    }
+
+    .sidebar-footer .label {
+        font-size: 0.72rem; color: var(--muted);
+        text-transform: uppercase; letter-spacing: 0.1em;
+    }
+
+    .sidebar-footer .value {
+        font-size: 1.3rem; font-weight: 800; margin-top: 4px;
+        background: linear-gradient(90deg, #93c5fd, #c4b5fd);
+        -webkit-background-clip: text; background-clip: text;
+        -webkit-text-fill-color: transparent;
+    }
+
+    .balance-btn {
+        width: 100%; margin-top: 10px;
+        padding: 9px; border-radius: 10px;
+        background: rgba(255,255,255,0.06);
+        border: 1px solid var(--line-strong);
+        color: var(--text); cursor: pointer;
+        font-weight: 600; font-size: 0.8rem;
+        transition: all 0.25s ease;
+    }
+
+    .balance-btn:hover {
+        background: rgba(255,255,255,0.12);
+        transform: translateY(-1px);
+    }
+
+    .sidebar-toggle {
+        display: none;
+        position: fixed; top: 16px; left: 16px;
+        z-index: 1300;
+        width: 48px; height: 48px; border-radius: 14px;
+        background: linear-gradient(135deg, var(--accent), var(--accent-2));
+        border: none; cursor: pointer;
+        place-items: center;
+        box-shadow: 0 10px 28px rgba(56, 189, 248, 0.4);
+    }
+
+    .sidebar-toggle svg { width: 22px; height: 22px; stroke: white; }
+
+    .sidebar-backdrop {
+        position: fixed; inset: 0;
+        background: rgba(2, 6, 17, 0.7);
+        backdrop-filter: blur(6px);
+        z-index: 1100;
+        opacity: 0; visibility: hidden;
+        transition: opacity 0.3s ease, visibility 0.3s ease;
+    }
+
+    .sidebar-backdrop.active { opacity: 1; visibility: visible; }
+
+    /* ========== Main Content ========== */
+    .main-content {
+        min-width: 0;
+        animation: slideInRight 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .topbar {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 16px; padding: 18px 22px; margin-bottom: 22px;
+        background: linear-gradient(135deg, rgba(15, 23, 42, 0.88), rgba(15, 23, 42, 0.58));
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        box-shadow: var(--shadow);
+        backdrop-filter: blur(18px);
+        position: relative; overflow: hidden;
+    }
+
+    .topbar::after {
+        content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
+        background: linear-gradient(90deg, transparent, rgba(56, 189, 248, 0.65), rgba(139, 92, 246, 0.65), transparent);
+        animation: lineSweep 4.5s linear infinite;
+        background-size: 200% 100%;
+    }
+
+    .topbar-title { min-width: 0; flex: 1; }
+    .topbar-title h2 { font-size: clamp(1.2rem, 2.5vw, 1.6rem); font-weight: 800; letter-spacing: -0.02em; }
+    .topbar-title p { color: var(--muted); font-size: 0.85rem; margin-top: 4px; }
+
+    .topbar-actions { display: flex; gap: 10px; flex-shrink: 0; }
+
+    /* ========== Stats Grid ========== */
+    .stats-grid {
+        display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 16px; margin-bottom: 22px;
+    }
+
+    .stat-card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        padding: 18px;
+        backdrop-filter: blur(16px);
+        box-shadow: var(--shadow);
+        position: relative; overflow: hidden;
+        transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.35s ease, box-shadow 0.35s ease;
+    }
+
+    .stat-card::before {
+        content: ""; position: absolute; inset: 0;
+        background: linear-gradient(135deg, rgba(255,255,255,0.06), transparent 38%);
+        opacity: 0; transition: opacity 0.35s ease;
+    }
+
+    .stat-card:hover {
+        transform: translateY(-6px);
+        border-color: rgba(56, 189, 248, 0.35);
+        box-shadow: 0 24px 70px rgba(0, 0, 0, 0.42);
+    }
+
+    .stat-card:hover::before { opacity: 1; }
+
+    .stat-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .stat-label { color: var(--muted); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.1em; font-weight: 600; }
+
+    .stat-icon {
+        width: 38px; height: 38px; border-radius: 12px;
+        display: grid; place-items: center;
+        background: rgba(56, 189, 248, 0.1);
+        border: 1px solid rgba(56, 189, 248, 0.16);
+        transition: transform 0.3s ease;
+    }
+
+    .stat-card:hover .stat-icon { transform: rotate(-8deg) scale(1.08); }
+    .stat-icon svg { width: 18px; height: 18px; stroke: var(--accent); }
+
+    .stat-value { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+    .stat-sub { margin-top: 6px; color: var(--muted); font-size: 0.78rem; }
+
+    .progress {
+        width: 100%; height: 7px; border-radius: 999px;
+        background: rgba(255, 255, 255, 0.06);
+        overflow: hidden; margin-top: 10px; position: relative;
+    }
+
+    .progress-fill {
+        height: 100%; width: 0%; border-radius: 999px;
+        transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+        background: linear-gradient(90deg, var(--profit), #86efac);
+        position: relative;
+    }
+
+    .progress-fill::after {
+        content: ""; position: absolute; inset: 0;
+        background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+        animation: shimmer 2s linear infinite;
+    }
+
+    .progress-fill.bad { background: linear-gradient(90deg, var(--loss), #fca5a5); }
+
+    /* ========== Panels ========== */
+    .tab-panel { display: none; }
+    .tab-panel.active {
+        display: block;
+        animation: panelIn 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .panel {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 24px;
+        padding: 24px;
+        backdrop-filter: blur(18px);
+        box-shadow: var(--shadow);
+        position: relative; overflow: hidden;
+    }
+
+    .panel::before {
+        content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px;
+        background: linear-gradient(90deg, transparent, rgba(255,255,255,0.18), transparent);
+    }
+
+    .panel-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 20px; flex-wrap: wrap; }
+    .panel-title { display: flex; align-items: center; gap: 14px; }
+
+    .panel-title-icon {
+        width: 44px; height: 44px; border-radius: 14px;
+        display: grid; place-items: center;
+        background: rgba(139, 92, 246, 0.12);
+        border: 1px solid rgba(139, 92, 246, 0.18);
+        position: relative; overflow: hidden;
+    }
+
+    .panel-title-icon svg { width: 21px; height: 21px; stroke: #c4b5fd; position: relative; z-index: 1; }
+    .panel-title h2 { font-size: 1.25rem; margin-bottom: 3px; letter-spacing: -0.02em; }
+    .panel-title p { color: var(--muted); font-size: 0.85rem; }
+
+    /* ========== Forms ========== */
+    .form-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+    .field { display: flex; flex-direction: column; gap: 7px; }
+    .field.span-2 { grid-column: span 2; }
+
+    .field label {
+        color: var(--muted); font-size: 0.74rem;
+        text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600;
+    }
+
+    .field input, .field select {
+        width: 100%;
+        background: rgba(2, 6, 17, 0.72);
+        color: var(--text);
+        border: 1px solid var(--line-strong);
+        border-radius: 12px;
+        padding: 12px 14px;
+        outline: none;
+        transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+        color-scheme: dark; font-size: 0.92rem;
+    }
+
+    .field input::placeholder { color: #64748b; }
+
+    .field input:focus, .field select:focus {
+        border-color: rgba(56, 189, 248, 0.75);
+        box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.12);
+        transform: translateY(-1px);
+    }
+
+    /* ========== RR Panel ========== */
+    .rr-panel {
+        margin-top: 20px; padding: 18px;
+        border-radius: 18px;
+        background: linear-gradient(135deg, rgba(2, 6, 17, 0.82), rgba(15, 23, 42, 0.72));
+        border: 1px solid var(--line);
+        position: relative; overflow: hidden;
+    }
+
+    .rr-panel::before {
+        content: ""; position: absolute; top: 0; left: 0; right: 0; height: 1px;
+        background: linear-gradient(90deg, transparent, rgba(239, 68, 68, 0.4), rgba(34, 197, 94, 0.4), transparent);
+    }
+
+    .rr-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .rr-head h3 { font-size: 0.95rem; color: #dbeafe; }
+
+    .rr-values { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+
+    .rr-box {
+        padding: 13px; border-radius: 14px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.05);
+        transition: transform 0.25s ease, border-color 0.25s ease;
+    }
+
+    .rr-box:hover { transform: translateY(-3px); border-color: rgba(255, 255, 255, 0.12); }
+    .rr-box span { display: block; color: var(--muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 6px; font-weight: 600; }
+    .rr-box strong { font-size: 1.1rem; }
+
+    .rr-bar {
+        display: flex; width: 100%; height: 12px;
+        border-radius: 999px; overflow: hidden;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .rr-fill { height: 100%; width: 0%; transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1); position: relative; }
+    .rr-fill::after {
+        content: ""; position: absolute; inset: 0;
+        background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+        animation: shimmer 2.5s linear infinite;
+    }
+    .rr-fill.risk { background: linear-gradient(90deg, #ef4444, #f97316); }
+    .rr-fill.reward { background: linear-gradient(90deg, #22c55e, #4ade80); }
+
+    /* ========== Buttons ========== */
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 22px; }
+
+    .btn {
+        border: 1px solid transparent;
+        border-radius: 12px;
+        padding: 12px 18px;
+        font-weight: 700; font-size: 0.9rem;
+        cursor: pointer;
+        transition: transform 0.25s ease, box-shadow 0.25s ease, background 0.25s ease, opacity 0.25s ease;
+        position: relative; overflow: hidden;
+        display: inline-flex; align-items: center; gap: 8px;
+    }
+
+    .btn:active { transform: scale(0.97); }
+
+    .btn-primary {
+        color: white;
+        background: linear-gradient(135deg, var(--accent), var(--accent-2));
+        box-shadow: 0 14px 34px rgba(56, 189, 248, 0.24);
+    }
+
+    .btn-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 18px 40px rgba(56, 189, 248, 0.3);
+    }
+
+    .btn-ghost {
+        color: var(--text);
+        background: rgba(255, 255, 255, 0.04);
+        border-color: var(--line-strong);
+    }
+
+    .btn-ghost:hover { background: rgba(255, 255, 255, 0.08); transform: translateY(-2px); }
+    .btn-danger { color: white; background: linear-gradient(135deg, #ef4444, #b91c1c); }
+    .btn-danger:hover { transform: translateY(-2px); box-shadow: 0 16px 34px rgba(239, 68, 68, 0.24); }
+    .btn svg { width: 16px; height: 16px; stroke: currentColor; }
+
+    /* ========== Toolbar ========== */
+    .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+    .mini-stats { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .mini-stat {
+        padding: 9px 13px; border-radius: 12px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        color: var(--muted); font-size: 0.82rem;
+        transition: transform 0.25s ease;
+    }
+
+    .mini-stat:hover { transform: translateY(-2px); }
+    .mini-stat strong { color: var(--text); margin-left: 6px; }
+
+    /* ========== Table ========== */
+    .table-wrap {
+        overflow: auto; border-radius: 16px;
+        border: 1px solid var(--line);
+        background: rgba(2, 6, 17, 0.5);
+        max-height: 560px;
+    }
+
+    .table-wrap::-webkit-scrollbar { height: 8px; width: 8px; }
+    .table-wrap::-webkit-scrollbar-track { background: rgba(255,255,255,0.03); }
+    .table-wrap::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.3); border-radius: 999px; }
+    .table-wrap::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.5); }
+
+    table { width: 100%; border-collapse: collapse; min-width: 1000px; }
+
+    thead th {
+        position: sticky; top: 0; z-index: 2;
+        text-align: left; padding: 14px 13px;
+        font-size: 0.72rem; text-transform: uppercase;
+        letter-spacing: 0.09em; color: var(--muted);
+        background: rgba(2, 6, 17, 0.94);
+        border-bottom: 1px solid var(--line);
+        font-weight: 700;
+    }
+
+    tbody td {
+        padding: 13px; border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+        white-space: nowrap; font-size: 0.88rem;
+    }
+
+    tbody tr { transition: background 0.25s ease; animation: rowIn 0.45s ease both; }
+    tbody tr:hover { background: rgba(56, 189, 248, 0.045); }
+    tbody tr:last-child td { border-bottom: none; }
+
+    .badge {
+        display: inline-flex; align-items: center; justify-content: center;
+        min-width: 52px; padding: 6px 9px;
+        border-radius: 999px; font-size: 0.72rem;
+        font-weight: 700; letter-spacing: 0.03em;
+    }
+
+    .badge.buy { color: #bbf7d0; background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.2); }
+    .badge.sell { color: #fecaca; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.2); }
+    .badge.win { color: #bbf7d0; background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.2); }
+    .badge.loss { color: #fecaca; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.2); }
+    .badge.be { color: #fde68a; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.2); }
+    .badge.open { color: #bae6fd; background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.2); }
+
+    .text-profit { color: var(--profit); font-weight: 800; }
+    .text-loss { color: var(--loss); font-weight: 800; }
+    .muted { color: var(--muted); }
+
+    .icon-btn {
+        width: 34px; height: 34px;
+        border: 1px solid var(--line-strong);
+        background: rgba(255, 255, 255, 0.03);
+        color: var(--text); border-radius: 10px;
+        display: inline-grid; place-items: center;
+        cursor: pointer; transition: all 0.25s ease;
+    }
+
+    .icon-btn svg { width: 15px; height: 15px; stroke: currentColor; }
+    .icon-btn:hover { transform: translateY(-2px); background: rgba(255, 255, 255, 0.08); }
+    .icon-btn.danger:hover { border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
+
+    /* ========== Empty State ========== */
+    .empty-state { padding: 48px 20px; text-align: center; color: var(--muted); display: none; }
+    .empty-state .empty-icon {
+        width: 70px; height: 70px;
+        margin: 0 auto 14px; border-radius: 22px;
+        display: grid; place-items: center;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--line);
+        animation: floatSoft 3.5s ease-in-out infinite;
+    }
+    .empty-state svg { width: 28px; height: 28px; stroke: var(--muted); }
+
+    /* ========== Recap ========== */
+    .recap-controls { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 20px; }
+    .recap-controls .field { min-width: 140px; }
+
+    .recap-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+
+    .recap-card {
+        padding: 18px; border-radius: 18px;
+        background: rgba(2, 6, 17, 0.56);
+        border: 1px solid var(--line);
+        transition: transform 0.3s ease, border-color 0.3s ease;
+        position: relative; overflow: hidden;
+    }
+
+    .recap-card:hover { transform: translateY(-4px); border-color: rgba(139, 92, 246, 0.28); }
+    .recap-card h4 { color: #dbeafe; margin-bottom: 12px; font-size: 0.95rem; display: flex; align-items: center; gap: 8px; }
+
+    .recap-row {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 12px; padding: 10px 0;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+        font-size: 0.88rem;
+    }
+
+    .recap-row:last-child { border-bottom: none; }
+    .recap-row span { color: var(--muted); }
+    .recap-row strong { font-weight: 700; }
+
+    /* ========== Modal & Toast ========== */
+    .modal-overlay {
+        position: fixed; inset: 0;
+        background: rgba(2, 6, 17, 0.72);
+        backdrop-filter: blur(8px);
+        display: grid; place-items: center;
+        padding: 20px;
+        opacity: 0; visibility: hidden;
+        transition: opacity 0.3s ease, visibility 0.3s ease;
+        z-index: 1000;
+    }
+
+    .modal-overlay.active { opacity: 1; visibility: visible; }
+
+    .modal {
+        width: min(100%, 430px);
+        background: linear-gradient(135deg, rgba(15, 23, 42, 0.98), rgba(10, 15, 30, 0.98));
+        border: 1px solid var(--line-strong);
+        border-radius: 24px; padding: 24px;
+        box-shadow: var(--shadow);
+        transform: translateY(24px) scale(0.96);
+        transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+        position: relative; overflow: hidden;
+    }
+
+    .modal-overlay.active .modal { transform: translateY(0) scale(1); }
+
+    .modal h3 { margin-bottom: 16px; font-size: 1.2rem; }
+    .modal .field { margin-bottom: 12px; }
+
+    .modal-actions { display: grid; grid-template-columns: 1fr auto; gap: 10px; margin-top: 16px; }
+
+    .toast-container {
+        position: fixed; right: 18px; bottom: 18px;
+        display: flex; flex-direction: column; gap: 10px;
+        z-index: 1200;
+    }
+
+    .toast {
+        min-width: 240px; max-width: 340px;
+        display: flex; align-items: center; gap: 11px;
+        padding: 13px 15px; border-radius: 14px;
+        background: rgba(10, 15, 30, 0.96);
+        border: 1px solid var(--line-strong);
+        box-shadow: var(--shadow);
+        animation: toastIn 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+        font-size: 0.88rem;
+    }
+
+    .toast.hide { animation: toastOut 0.3s ease forwards; }
+    .toast-dot { width: 10px; height: 10px; border-radius: 50%; flex: 0 0 auto; box-shadow: 0 0 18px currentColor; animation: pulseDot 1.5s ease-in-out infinite; }
+    .toast.success .toast-dot { background: var(--profit); color: var(--profit); }
+    .toast.error .toast-dot { background: var(--loss); color: var(--loss); }
+    .toast.info .toast-dot { background: var(--accent); color: var(--accent); }
+
+    .ripple {
+        position: absolute; border-radius: 50%;
+        background: rgba(255, 255, 255, 0.32);
+        transform: scale(0);
+        animation: ripple 0.65s linear;
+        pointer-events: none;
+    }
+
+    .value-flash { animation: valueFlash 0.65s ease; }
+
+    .reveal {
+        opacity: 0; transform: translateY(22px);
+        animation: revealUp 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        animation-delay: var(--delay, 0s);
+    }
+
+    /* ========== Keyframes ========== */
+    @keyframes revealUp { to { opacity: 1; transform: translateY(0); } }
+    @keyframes panelIn { from { opacity: 0; transform: translateY(16px) scale(0.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes rowIn { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: translateX(0); } }
+    @keyframes floatOrb { 0%, 100% { transform: translate3d(0, 0, 0) scale(1); } 50% { transform: translate3d(24px, -28px, 0) scale(1.08); } }
+    @keyframes floatSoft { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+    @keyframes pulseGlow { 0%, 100% { box-shadow: 0 12px 30px rgba(56, 189, 248, 0.22); } 50% { box-shadow: 0 12px 42px rgba(139, 92, 246, 0.4); } }
+    @keyframes pulseDot { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.3); opacity: 0.7; } }
+    @keyframes lineSweep { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+    @keyframes shimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+    @keyframes gradientShift { 0%, 100% { background-position: 0% center; } 50% { background-position: 200% center; } }
+    @keyframes ripple { to { transform: scale(4); opacity: 0; } }
+    @keyframes toastIn { from { opacity: 0; transform: translateY(18px) scale(0.96); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes toastOut { to { opacity: 0; transform: translateY(12px) scale(0.95); } }
+    @keyframes valueFlash { 0% { text-shadow: 0 0 0 rgba(56, 189, 248, 0); transform: scale(1); } 30% { text-shadow: 0 0 22px rgba(56, 189, 248, 0.5); transform: scale(1.03); } 100% { text-shadow: 0 0 0 rgba(56, 189, 248, 0); transform: scale(1); } }
+    @keyframes slideInLeft { from { opacity: 0; transform: translateX(-30px); } to { opacity: 1; transform: translateX(0); } }
+    @keyframes slideInRight { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: translateX(0); } }
+
+    /* ========== Responsive ========== */
+    @media (max-width: 1200px) {
+        .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .rr-values { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .recap-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 900px) {
+        .app { grid-template-columns: 1fr; padding: 70px 14px 24px; }
+        .sidebar-toggle { display: grid; }
+        .sidebar {
+            position: fixed; top: 0; left: 0; bottom: 0;
+            width: min(85vw, 300px); border-radius: 0; padding-top: 70px;
+            z-index: 1200; transform: translateX(-105%);
+            transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+            overflow-y: auto;
+        }
+        .sidebar.active { transform: translateX(0); }
+        .sidebar-brand { padding: 6px 10px 14px; }
+        .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .topbar { padding: 16px 18px; }
+        .topbar-title h2 { font-size: 1.15rem; }
+        .topbar-title p { font-size: 0.8rem; }
+    }
+
+    @media (max-width: 560px) {
+        .app { padding: 64px 12px 20px; }
+        .stats-grid { grid-template-columns: 1fr; gap: 12px; }
+        .stat-card { padding: 16px; }
+        .stat-value { font-size: 1.45rem; }
+        .form-grid { grid-template-columns: 1fr; }
+        .field.span-2 { grid-column: auto; }
+        .rr-values { grid-template-columns: 1fr 1fr; gap: 8px; }
+        .rr-box { padding: 11px; }
+        .rr-box strong { font-size: 1rem; }
+        .panel { padding: 18px; border-radius: 20px; }
+        .panel-header { flex-direction: column; align-items: flex-start; }
+        .toolbar { align-items: flex-start; flex-direction: column; }
+        .toolbar .actions { width: 100%; }
+        .toolbar .btn { flex: 1; justify-content: center; }
+        .mini-stats { width: 100%; }
+        .mini-stat { flex: 1; text-align: center; padding: 8px 6px; font-size: 0.75rem; }
+        .mini-stat strong { display: block; margin-left: 0; margin-top: 2px; font-size: 1rem; }
+        .modal-actions { grid-template-columns: 1fr; }
+        .toast-container { right: 12px; bottom: 12px; left: 12px; }
+        .toast { min-width: 0; max-width: 100%; }
+        .btn { padding: 11px 14px; font-size: 0.85rem; }
+        .topbar-actions { width: 100%; }
+        .topbar-actions .btn { flex: 1; justify-content: center; }
+        table { min-width: 800px; }
+        tbody td, thead th { padding: 10px 9px; font-size: 0.78rem; }
+        .recap-controls { width: 100%; }
+        .recap-controls .field { flex: 1; min-width: 0; }
+    }
+
+    @media (max-width: 380px) {
+        .rr-values { grid-template-columns: 1fr; }
+        .stats-grid { gap: 10px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+</style>
+</head>
+<body>
+<div class="scroll-progress" id="scrollProgress"></div>
+<div class="bg-grid"></div>
+<div class="bg-effects">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+</div>
+
+<button class="sidebar-toggle" id="sidebarToggle" aria-label="Buka menu">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 6h18M3 12h18M3 18h18"></path>
+    </svg>
+</button>
+
+<div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+<div class="app">
+    <aside class="sidebar" id="sidebar">
+        <div class="sidebar-brand">
+            <div class="brand-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M7 3v3"></path><path d="M7 18v3"></path><path d="M17 3v3"></path><path d="M17 18v3"></path>
+                    <rect x="5" y="6" width="4" height="12" rx="1.4"></rect><rect x="15" y="6" width="4" height="12" rx="1.4"></rect>
+                </svg>
+            </div>
+            <div class="brand-text">
+                <h1>Trading Plan</h1>
+                <p>Manager Pro</p>
+            </div>
+        </div>
+
+        <div class="nav-section-title">Menu Utama</div>
+        <div class="nav-item active" data-tab="newtrade">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg>
+            <span>Entry Baru</span>
+        </div>
+        <div class="nav-item" data-tab="tradelist">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>
+            <span>Daftar Trade</span>
+            <span class="nav-badge" id="navBadgeTrades">0</span>
+        </div>
+        <div class="nav-item" data-tab="recap">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"></rect><path d="M3 9h18M8 3v4M16 3v4"></path></svg>
+            <span>Recap Bulanan</span>
+        </div>
+        <div class="nav-item" data-tab="rrcalc">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="3"></rect><path d="M9 7h6M9 11h.01M12 11h.01M15 11h.01M9 15h.01M12 15h.01M15 15h.01"></path></svg>
+            <span>Kalkulator RR</span>
+        </div>
+
+        <div class="sidebar-footer">
+            <div class="label">Saldo Awal</div>
+            <div class="value" id="sidebarBalance">$0.00</div>
+            <button class="balance-btn" id="openBalanceModal">Atur Saldo</button>
+        </div>
+    </aside>
+
+    <div class="main-content">
+        <header class="topbar reveal" style="--delay: 0.03s">
+            <div class="topbar-title">
+                <h2 id="pageTitle">Entry Trade Baru</h2>
+                <p id="pageDesc">Isi data entry, stop loss, take profit, dan lot. Risk reward dihitung otomatis.</p>
+            </div>
+            <div class="topbar-actions">
+                <button class="btn btn-ghost" id="quickBalanceBtn">
+                    <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="3"></rect><path d="M3 10h18"></path></svg>
+                    Saldo
+                </button>
+            </div>
+        </header>
+
+        <section class="stats-grid">
+            <article class="stat-card reveal" style="--delay: 0.08s">
+                <div class="stat-top"><div class="stat-label">Saldo Awal</div><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="3"></rect><path d="M3 10h18M16 15h.01"></path></svg></div></div>
+                <div class="stat-value" id="dashInitialBalance">0.00</div>
+                <div class="stat-sub">Modal awal trading</div>
+            </article>
+            <article class="stat-card reveal" style="--delay: 0.13s">
+                <div class="stat-top"><div class="stat-label">Saldo Saat Ini</div><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M14 7h7v7"></path></svg></div></div>
+                <div class="stat-value" id="dashCurrentBalance">0.00</div>
+                <div class="stat-sub">Termasuk P/L yang sudah closed</div>
+            </article>
+            <article class="stat-card reveal" style="--delay: 0.18s">
+                <div class="stat-top"><div class="stat-label">P/L Bulan Ini</div><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M17 8H9.5a2.5 2.5 0 0 0 0 5h5a2.5 2.5 0 0 1 0 5H6"></path></svg></div></div>
+                <div class="stat-value" id="dashMonthlyPL">0.00</div>
+                <div class="stat-sub">Akumulasi trade bulan berjalan</div>
+            </article>
+            <article class="stat-card reveal" style="--delay: 0.23s">
+                <div class="stat-top"><div class="stat-label">Win Rate</div><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="12" r="5"></circle><circle cx="12" cy="12" r="1"></circle></svg></div></div>
+                <div class="stat-value" id="dashWinRate">0%</div>
+                <div class="progress"><div class="progress-fill" id="winRateBar"></div></div>
+            </article>
+            <article class="stat-card reveal" style="--delay: 0.28s">
+                <div class="stat-top"><div class="stat-label">Trade Bulan Ini</div><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"></path></svg></div></div>
+                <div class="stat-value" id="dashTotalTrades">0</div>
+                <div class="stat-sub">Semua entry pada bulan berjalan</div>
+            </article>
+        </section>
+
+        <main>
+            <section class="tab-panel active" id="tab-newtrade">
+                <div class="panel">
+                    <div class="panel-header">
+                        <div class="panel-title">
+                            <div class="panel-title-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg></div>
+                            <div><h2>Entry Trade Baru</h2><p>Isi data entry, stop loss, take profit, dan lot. Risk reward dihitung otomatis.</p></div>
+                        </div>
+                    </div>
+                    <div class="form-grid">
+                        <div class="field"><label for="tradeDate">Tanggal</label><input type="date" id="tradeDate"></div>
+                        <div class="field"><label for="tradePair">Pair / Instrumen</label><input type="text" id="tradePair" placeholder="Contoh: XAUUSD"></div>
+                        <div class="field"><label for="tradeInstrument">Tipe Instrumen</label><select id="tradeInstrument"><option value="gold">Gold / XAUUSD</option><option value="forex">Forex</option><option value="indices">Indices</option><option value="crypto">Crypto</option></select></div>
+                        <div class="field"><label for="tradeDirection">Direction</label><select id="tradeDirection"><option value="BUY">Buy / Long</option><option value="SELL">Sell / Short</option></select></div>
+                        <div class="field"><label for="tradeLot">Lot Size</label><input type="number" id="tradeLot" step="any" placeholder="0.01"></div>
+                        <div class="field"><label for="tradeEntry">Harga Entry</label><input type="number" id="tradeEntry" step="any" placeholder="0.00"></div>
+                        <div class="field"><label for="tradeSL">Stop Loss</label><input type="number" id="tradeSL" step="any" placeholder="0.00"></div>
+                        <div class="field"><label for="tradeTP">Take Profit</label><input type="number" id="tradeTP" step="any" placeholder="0.00"></div>
+                        <div class="field"><label for="tradeClose">Harga Close</label><input type="number" id="tradeClose" step="any" placeholder="Opsional"></div>
+                        <div class="field"><label for="tradeStatus">Status</label><select id="tradeStatus"><option value="OPEN">Masih Open</option><option value="WIN">Win</option><option value="LOSS">Loss</option><option value="BE">Break Even</option></select></div>
+                        <div class="field span-2"><label for="tradeNote">Catatan Setup</label><input type="text" id="tradeNote" placeholder="Contoh: Breakout demand H1, konfirmasi engulfing"></div>
+                    </div>
+                    <div class="rr-panel">
+                        <div class="rr-head"><h3>Preview Risk Reward</h3><span class="muted" id="rrUnitLabel">Pips</span></div>
+                        <div class="rr-values">
+                            <div class="rr-box"><span>Risk</span><strong class="text-loss" id="rrRisk">-</strong></div>
+                            <div class="rr-box"><span>Reward</span><strong class="text-profit" id="rrReward">-</strong></div>
+                            <div class="rr-box"><span>RR Ratio</span><strong id="rrRatio" style="color: var(--accent);">-</strong></div>
+                            <div class="rr-box"><span>Potential Reward</span><strong id="rrPotential" style="color: var(--warning);">-</strong></div>
+                        </div>
+                        <div class="rr-bar"><div class="rr-fill risk" id="rrRiskBar"></div><div class="rr-fill reward" id="rrRewardBar"></div></div>
+                    </div>
+                    <div class="actions">
+                        <button class="btn btn-primary" id="saveTradeBtn"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><path d="M17 21v-8H7v8M7 3v5h8"></path></svg>Simpan Trade</button>
+                        <button class="btn btn-ghost" id="resetFormBtn">Reset Form</button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="tab-panel" id="tab-tradelist">
+                <div class="panel">
+                    <div class="panel-header">
+                        <div class="panel-title">
+                            <div class="panel-title-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"></path></svg></div>
+                            <div><h2>Daftar Semua Trade</h2><p>Riwayat entry, hasil P/L, dan aksi edit atau hapus trade.</p></div>
+                        </div>
+                    </div>
+                    <div class="toolbar">
+                        <div class="mini-stats">
+                            <div class="mini-stat">Total<strong id="statTotal">0</strong></div>
+                            <div class="mini-stat">Win<strong id="statWin" style="color: var(--profit);">0</strong></div>
+                            <div class="mini-stat">Loss<strong id="statLoss" style="color: var(--loss);">0</strong></div>
+                            <div class="mini-stat">Open<strong id="statOpen" style="color: var(--accent);">0</strong></div>
+                        </div>
+                        <div class="actions" style="margin: 0;">
+                            <button class="btn btn-ghost" id="exportCsvBtn">Export CSV</button>
+                            <button class="btn btn-danger" id="clearAllBtn">Hapus Semua</button>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr><th>Tanggal</th><th>Pair</th><th>Dir</th><th>Lot</th><th>Entry</th><th>SL</th><th>TP</th><th>Close</th><th>RR</th><th>P/L</th><th>Status</th><th>Aksi</th></tr>
+                            </thead>
+                            <tbody id="tradeTableBody"></tbody>
+                        </table>
+                    </div>
+                    <div class="empty-state" id="emptyState">
+                        <div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"></path></svg></div>
+                        <p>Belum ada trade tersimpan. Mulai entry trade pertama Anda.</p>
+                    </div>
+                </div>
+            </section>
+
+            <section class="tab-panel" id="tab-recap">
+                <div class="panel">
+                    <div class="panel-header">
+                        <div class="panel-title">
+                            <div class="panel-title-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"></rect><path d="M3 9h18M8 3v4M16 3v4"></path></svg></div>
+                            <div><h2>Recap Bulanan</h2><p>Ringkasan performa, keuangan, statistik, dan manajemen risiko per bulan.</p></div>
+                        </div>
+                    </div>
+                    <div class="recap-controls">
+                        <div class="field"><label for="recapMonth">Bulan</label><select id="recapMonth"></select></div>
+                        <div class="field"><label for="recapYear">Tahun</label><select id="recapYear"></select></div>
+                    </div>
+                    <div class="recap-grid">
+                        <div class="recap-card">
+                            <h4>Performa</h4>
+                            <div class="recap-row"><span>Total Trade</span><strong id="recapTotalTrade">0</strong></div>
+                            <div class="recap-row"><span>Win</span><strong id="recapWin" style="color: var(--profit);">0</strong></div>
+                            <div class="recap-row"><span>Loss</span><strong id="recapLoss" style="color: var(--loss);">0</strong></div>
+                            <div class="recap-row"><span>Break Even</span><strong id="recapBE">0</strong></div>
+                            <div class="recap-row"><span>Open</span><strong id="recapOpen" style="color: var(--accent);">0</strong></div>
+                            <div class="recap-row"><span>Win Rate</span><strong id="recapWinRate">0%</strong></div>
+                        </div>
+                        <div class="recap-card">
+                            <h4>Keuangan</h4>
+                            <div class="recap-row"><span>Saldo Awal Bulan</span><strong id="recapStartBalance">0.00</strong></div>
+                            <div class="recap-row"><span>Total Profit</span><strong id="recapTotalProfit" style="color: var(--profit);">0.00</strong></div>
+                            <div class="recap-row"><span>Total Loss</span><strong id="recapTotalLoss" style="color: var(--loss);">0.00</strong></div>
+                            <div class="recap-row"><span>Net P/L</span><strong id="recapNetPL">0.00</strong></div>
+                            <div class="recap-row"><span>Saldo Akhir Bulan</span><strong id="recapEndBalance">0.00</strong></div>
+                            <div class="recap-row"><span>Return</span><strong id="recapReturn">0%</strong></div>
+                        </div>
+                        <div class="recap-card">
+                            <h4>Statistik</h4>
+                            <div class="recap-row"><span>Avg Win</span><strong id="recapAvgWin" style="color: var(--profit);">0.00</strong></div>
+                            <div class="recap-row"><span>Avg Loss</span><strong id="recapAvgLoss" style="color: var(--loss);">0.00</strong></div>
+                            <div class="recap-row"><span>Best Trade</span><strong id="recapBestTrade" style="color: var(--profit);">0.00</strong></div>
+                            <div class="recap-row"><span>Worst Trade</span><strong id="recapWorstTrade" style="color: var(--loss);">0.00</strong></div>
+                            <div class="recap-row"><span>Profit Factor</span><strong id="recapProfitFactor">0</strong></div>
+                            <div class="recap-row"><span>Max Drawdown</span><strong id="recapDrawdown" style="color: var(--loss);">0.00</strong></div>
+                        </div>
+                        <div class="recap-card">
+                            <h4>Risk Reward & Lot</h4>
+                            <div class="recap-row"><span>Avg RR Ratio</span><strong id="recapAvgRR">0</strong></div>
+                            <div class="recap-row"><span>Avg Lot Size</span><strong id="recapAvgLot">0</strong></div>
+                            <div class="recap-row"><span>Total Lot</span><strong id="recapTotalLot">0</strong></div>
+                            <div class="recap-row"><span>Risk per Trade</span><strong id="recapRiskPerTrade">0%</strong></div>
+                            <div class="recap-row"><span>Pair Favorit</span><strong id="recapFavPair">-</strong></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="tab-panel" id="tab-rrcalc">
+                <div class="panel">
+                    <div class="panel-header">
+                        <div class="panel-title">
+                            <div class="panel-title-icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="3"></rect><path d="M9 7h6M9 11h.01M12 11h.01M15 11h.01M9 15h.01M12 15h.01M15 15h.01"></path></svg></div>
+                            <div><h2>Kalkulator Risk Reward</h2><p>Hitung RR ratio, nominal risk, reward, dan persentase risiko terhadap saldo.</p></div>
+                        </div>
+                    </div>
+                    <div class="form-grid">
+                        <div class="field"><label for="calcDirection">Direction</label><select id="calcDirection"><option value="BUY">Buy / Long</option><option value="SELL">Sell / Short</option></select></div>
+                        <div class="field"><label for="calcInstrument">Tipe Instrumen</label><select id="calcInstrument"><option value="gold">Gold / XAUUSD</option><option value="forex">Forex</option><option value="indices">Indices</option><option value="crypto">Crypto</option></select></div>
+                        <div class="field"><label for="calcEntry">Entry Price</label><input type="number" id="calcEntry" step="any" placeholder="0.00"></div>
+                        <div class="field"><label for="calcSL">Stop Loss</label><input type="number" id="calcSL" step="any" placeholder="0.00"></div>
+                        <div class="field"><label for="calcTP">Take Profit</label><input type="number" id="calcTP" step="any" placeholder="0.00"></div>
+                        <div class="field"><label for="calcLot">Lot Size</label><input type="number" id="calcLot" step="any" placeholder="0.01"></div>
+                    </div>
+                    <div class="rr-panel">
+                        <div class="rr-head"><h3>Hasil Perhitungan</h3><span class="muted" id="calcUnitLabel">Pips</span></div>
+                        <div class="rr-values">
+                            <div class="rr-box"><span>Risk</span><strong class="text-loss" id="calcRisk">-</strong></div>
+                            <div class="rr-box"><span>Reward</span><strong class="text-profit" id="calcReward">-</strong></div>
+                            <div class="rr-box"><span>RR Ratio</span><strong id="calcRatio" style="color: var(--accent);">-</strong></div>
+                            <div class="rr-box"><span>Risk Nominal</span><strong class="text-loss" id="calcRiskDollar">-</strong></div>
+                            <div class="rr-box"><span>Reward Nominal</span><strong class="text-profit" id="calcRewardDollar">-</strong></div>
+                            <div class="rr-box"><span>Risk % Saldo</span><strong id="calcRiskPercent" style="color: var(--warning);">-</strong></div>
+                        </div>
+                        <div class="rr-bar"><div class="rr-fill risk" id="calcRiskBar"></div><div class="rr-fill reward" id="calcRewardBar"></div></div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+
+<div class="modal-overlay" id="balanceModal">
+    <div class="modal">
+        <h3>Atur Saldo Awal</h3>
+        <div class="field"><label for="inputBalance">Saldo Awal</label><input type="number" id="inputBalance" step="any" placeholder="10000"></div>
+        <div class="field"><label for="inputCurrency">Currency</label><select id="inputCurrency"><option value="$">USD</option><option value="Rp">IDR</option><option value="EUR">EUR</option></select></div>
+        <div class="modal-actions">
+            <button class="btn btn-primary" id="saveBalanceBtn">Simpan Saldo</button>
+            <button class="btn btn-ghost" id="closeBalanceModalBtn">Batal</button>
+        </div>
+    </div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+    const TRADE_STORAGE = "trades";
+    const BALANCE_STORAGE = "balance";
+
+    let trades = [];
+    let balance = { amount: 0, currency: "$" };
+    
+    // Fallback memory storage if localStorage is blocked (Private mode / Strict cookies)
+    let memoryStore = {};
+    let useLocalStorage = true;
+
+    try {
+        const testKey = "__test_storage__";
+        localStorage.setItem(testKey, "1");
+        localStorage.removeItem(testKey);
+    } catch (e) {
+        useLocalStorage = false;
+    }
+
+    const pageMeta = {
+        newtrade: { title: "Entry Trade Baru", desc: "Isi data entry, stop loss, take profit, dan lot. Risk reward dihitung otomatis." },
+        tradelist: { title: "Daftar Trade", desc: "Riwayat entry, hasil P/L, dan aksi edit atau hapus trade." },
+        recap: { title: "Recap Bulanan", desc: "Ringkasan performa, keuangan, statistik, dan manajemen risiko per bulan." },
+        rrcalc: { title: "Kalkulator Risk Reward", desc: "Hitung RR ratio, nominal risk, reward, dan persentase risiko terhadap saldo." }
+    };
+
+    document.addEventListener("DOMContentLoaded", init);
+
+    function init() {
+        try {
+            loadData();
+            trades = trades.map(migrateTrade);
+            saveData();
+
+            setToday();
+            populateRecapSelectors();
+            bindNavigation();
+            bindFormEvents();
+            bindButtons();
+            bindRipple();
+            bindScrollProgress();
+
+            renderTradeTable();
+            updateDashboard();
+            updateRecap();
+            previewRR();
+            calculateRR();
+
+            if (!balance.amount) {
+                showBalanceModal();
+            }
+        } catch (e) {
+            console.error("Initialization error:", e);
+            showToast("Terjadi error saat memuat data.", "error");
+        }
+    }
+
+    /* ========== Data ========== */
+    function loadData() {
+        if (useLocalStorage) {
+            try {
+                const parsedTrades = JSON.parse(localStorage.getItem(TRADE_STORAGE));
+                trades = Array.isArray(parsedTrades) ? parsedTrades.filter(t => t && typeof t === 'object') : [];
+            } catch (e) { trades = []; }
+
+            try {
+                const parsedBalance = JSON.parse(localStorage.getItem(BALANCE_STORAGE));
+                balance = (parsedBalance && typeof parsedBalance === 'object') ? parsedBalance : { amount: 0, currency: "$" };
+            } catch (e) { balance = { amount: 0, currency: "$" }; }
+        } else {
+            trades = Array.isArray(memoryStore[TRADE_STORAGE]) ? memoryStore[TRADE_STORAGE] : [];
+            balance = (memoryStore[BALANCE_STORAGE] && typeof memoryStore[BALANCE_STORAGE] === 'object') ? memoryStore[BALANCE_STORAGE] : { amount: 0, currency: "$" };
+        }
+    }
+
+    function saveData() {
+        if (useLocalStorage) {
+            try {
+                localStorage.setItem(TRADE_STORAGE, JSON.stringify(trades));
+                localStorage.setItem(BALANCE_STORAGE, JSON.stringify(balance));
+            } catch (e) {
+                console.error("Save error ke localStorage:", e);
+                useLocalStorage = false; // Switch to memory
+                memoryStore[TRADE_STORAGE] = trades;
+                memoryStore[BALANCE_STORAGE] = balance;
+                showToast("Browser memblokir penyimpanan permanen. Data disimpan sementara.", "info");
+            }
+        } else {
+            memoryStore[TRADE_STORAGE] = trades;
+            memoryStore[BALANCE_STORAGE] = balance;
+        }
+    }
+
+    /* ========== Navigation ========== */
+    function bindNavigation() {
+        document.querySelectorAll(".nav-item").forEach(item => {
+            item.addEventListener("click", () => {
+                activateTab(item.dataset.tab);
+                closeSidebarMobile();
+            });
+        });
+
+        const toggle = document.getElementById("sidebarToggle");
+        if (toggle) toggle.addEventListener("click", toggleSidebarMobile);
+        
+        const backdrop = document.getElementById("sidebarBackdrop");
+        if (backdrop) backdrop.addEventListener("click", closeSidebarMobile);
+    }
+
+    function toggleSidebarMobile() {
+        document.getElementById("sidebar").classList.toggle("active");
+        document.getElementById("sidebarBackdrop").classList.toggle("active");
+    }
+
+    function closeSidebarMobile() {
+        document.getElementById("sidebar").classList.remove("active");
+        document.getElementById("sidebarBackdrop").classList.remove("active");
+    }
+
+    function activateTab(name) {
+        document.querySelectorAll(".nav-item").forEach(item => {
+            item.classList.toggle("active", item.dataset.tab === name);
+        });
+
+        document.querySelectorAll(".tab-panel").forEach(panel => panel.classList.remove("active"));
+        const panel = document.getElementById("tab-" + name);
+        if (panel) panel.classList.add("active");
+
+        if (pageMeta && pageMeta[name]) {
+            document.getElementById("pageTitle").textContent = pageMeta[name].title;
+            document.getElementById("pageDesc").textContent = pageMeta[name].desc;
+        }
+
+        if (name === "recap") updateRecap();
+        if (name === "tradelist") renderTradeTable();
+
+        window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    /* ========== Form Events ========== */
+    function bindFormEvents() {
+        const previewInputs = ["tradePair","tradeInstrument","tradeDirection","tradeLot","tradeEntry","tradeSL","tradeTP","tradeClose","tradeStatus"];
+        previewInputs.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) { el.addEventListener("input", previewRR); el.addEventListener("change", previewRR); }
+        });
+
+        const calcInputs = ["calcDirection","calcInstrument","calcEntry","calcSL","calcTP","calcLot"];
+        calcInputs.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) { el.addEventListener("input", calculateRR); el.addEventListener("change", calculateRR); }
+        });
+
+        const recapMonth = document.getElementById("recapMonth");
+        if (recapMonth) recapMonth.addEventListener("change", updateRecap);
+        
+        const recapYear = document.getElementById("recapYear");
+        if (recapYear) recapYear.addEventListener("change", updateRecap);
+    }
+
+    function bindButtons() {
+        const saveTradeBtn = document.getElementById("saveTradeBtn");
+        if (saveTradeBtn) saveTradeBtn.addEventListener("click", addTrade);
+        
+        const resetFormBtn = document.getElementById("resetFormBtn");
+        if (resetFormBtn) resetFormBtn.addEventListener("click", clearForm);
+        
+        const exportCsvBtn = document.getElementById("exportCsvBtn");
+        if (exportCsvBtn) exportCsvBtn.addEventListener("click", exportCSV);
+        
+        const clearAllBtn = document.getElementById("clearAllBtn");
+        if (clearAllBtn) clearAllBtn.addEventListener("click", clearAllTrades);
+
+        const openBalanceModal = document.getElementById("openBalanceModal");
+        if (openBalanceModal) openBalanceModal.addEventListener("click", showBalanceModal);
+        
+        const quickBalanceBtn = document.getElementById("quickBalanceBtn");
+        if (quickBalanceBtn) quickBalanceBtn.addEventListener("click", showBalanceModal);
+        
+        const saveBalanceBtn = document.getElementById("saveBalanceBtn");
+        if (saveBalanceBtn) saveBalanceBtn.addEventListener("click", saveBalance);
+        
+        const closeBalanceModalBtn = document.getElementById("closeBalanceModalBtn");
+        if (closeBalanceModalBtn) closeBalanceModalBtn.addEventListener("click", closeBalanceModal);
+        
+        const balanceModal = document.getElementById("balanceModal");
+        if (balanceModal) balanceModal.addEventListener("click", e => {
+            if (e.target.id === "balanceModal") closeBalanceModal();
+        });
+    }
+
+    function bindRipple() {
+        document.addEventListener("click", event => {
+            const target = event.target.closest(".btn, .nav-item, .icon-btn, .balance-btn");
+            if (!target) return;
+            const rect = target.getBoundingClientRect();
+            const size = Math.max(rect.width, rect.height);
+            const ripple = document.createElement("span");
+            ripple.className = "ripple";
+            ripple.style.width = ripple.style.height = size + "px";
+            ripple.style.left = (event.clientX - rect.left - size / 2) + "px";
+            ripple.style.top = (event.clientY - rect.top - size / 2) + "px";
+            target.appendChild(ripple);
+            setTimeout(() => ripple.remove(), 650);
+        });
+    }
+
+    function bindScrollProgress() {
+        const bar = document.getElementById("scrollProgress");
+        if (!bar) return;
+        window.addEventListener("scroll", () => {
+            const h = document.documentElement;
+            const scrolled = (h.scrollTop / (h.scrollHeight - h.clientHeight)) * 100;
+            bar.style.width = scrolled + "%";
+        });
+    }
+
+    /* ========== Trading Logic ========== */
+    function getPairSettings(pair, type) {
+        const p = String(pair || "").toUpperCase();
+        let instrument = type;
+        if (!instrument) {
+            if (p.includes("XAU") || p.includes("GOLD")) instrument = "gold";
+            else if (p.includes("US30") || p.includes("NAS") || p.includes("SPX") || p.includes("GER") || p.includes("IND")) instrument = "indices";
+            else if (p.includes("BTC") || p.includes("ETH") || p.includes("CRYPTO")) instrument = "crypto";
+            else instrument = "forex";
+        }
+        if (instrument === "gold") return { type: instrument, pipSize: 0.01, pipValue: 1, unitLabel: "Pips" };
+        if (instrument === "indices") return { type: instrument, pipSize: 1, pipValue: 1, unitLabel: "Points" };
+        if (instrument === "crypto") return { type: instrument, pipSize: 1, pipValue: 1, unitLabel: "Points" };
+        return { type: "forex", pipSize: p.includes("JPY") ? 0.01 : 0.0001, pipValue: 10, unitLabel: "Pips" };
+    }
+
+    function calculateMetrics(input) {
+        const direction = input.direction || "BUY";
+        const status = input.status || "OPEN";
+        const pair = input.pair || "";
+        const instrument = input.instrument;
+        const entry = toNumber(input.entry);
+        const sl = toNumber(input.sl);
+        const tp = toNumber(input.tp);
+        const lot = toNumber(input.lot);
+        let close = input.close === "" || input.close === null || input.close === undefined ? null : toNumber(input.close);
+        const settings = getPairSettings(pair, instrument);
+
+        let effectiveClose = close;
+        if (status !== "OPEN" && (effectiveClose === null || Number.isNaN(effectiveClose))) {
+            if (status === "WIN") effectiveClose = tp;
+            if (status === "LOSS") effectiveClose = sl;
+            if (status === "BE") effectiveClose = entry;
+        }
+
+        let riskPrice = 0, rewardPrice = 0, plPrice = 0;
+        if (direction === "BUY") {
+            riskPrice = entry - sl; rewardPrice = tp - entry;
+            if (effectiveClose !== null && !Number.isNaN(effectiveClose)) plPrice = effectiveClose - entry;
+        } else {
+            riskPrice = sl - entry; rewardPrice = entry - tp;
+            if (effectiveClose !== null && !Number.isNaN(effectiveClose)) plPrice = entry - effectiveClose;
+        }
+
+        const riskUnits = settings.pipSize ? Math.abs(riskPrice) / settings.pipSize : 0;
+        const rewardUnits = settings.pipSize ? Math.abs(rewardPrice) / settings.pipSize : 0;
+        const plUnits = settings.pipSize ? plPrice / settings.pipSize : 0;
+        const rr = riskUnits > 0 ? rewardUnits / riskUnits : 0;
+
+        let pl = 0;
+        if (status !== "OPEN" && effectiveClose !== null && !Number.isNaN(effectiveClose)) {
+            pl = plUnits * lot * settings.pipValue;
+        }
+
+        const riskDollar = riskUnits * lot * settings.pipValue;
+        const rewardDollar = rewardUnits * lot * settings.pipValue;
+
+        return {
+            ...settings,
+            effectiveClose: effectiveClose === null || Number.isNaN(effectiveClose) ? null : effectiveClose,
+            riskUnits: round2(riskUnits), rewardUnits: round2(rewardUnits), rr: round2(rr), pl: round2(pl),
+            riskDollar: round2(riskDollar), rewardDollar: round2(rewardDollar)
+        };
+    }
+
+    function migrateTrade(trade) {
+        const metrics = calculateMetrics(trade);
+        return { ...trade, instrument: trade.instrument || metrics.type, unitLabel: trade.unitLabel || metrics.unitLabel, close: metrics.effectiveClose, riskUnits: metrics.riskUnits, rewardUnits: metrics.rewardUnits, rr: metrics.rr, pl: metrics.pl, riskDollar: metrics.riskDollar, rewardDollar: metrics.rewardDollar };
+    }
+
+    function getFormValues() {
+        return {
+            date: document.getElementById("tradeDate").value,
+            pair: document.getElementById("tradePair").value.trim().toUpperCase(),
+            instrument: document.getElementById("tradeInstrument").value,
+            direction: document.getElementById("tradeDirection").value,
+            lot: toNumber(document.getElementById("tradeLot").value),
+            entry: toNumber(document.getElementById("tradeEntry").value),
+            sl: toNumber(document.getElementById("tradeSL").value),
+            tp: toNumber(document.getElementById("tradeTP").value),
+            close: document.getElementById("tradeClose").value === "" ? null : toNumber(document.getElementById("tradeClose").value),
+            status: document.getElementById("tradeStatus").value,
+            note: document.getElementById("tradeNote").value.trim()
+        };
+    }
+
+    function previewRR() {
+        const values = getFormValues();
+        const riskEl = document.getElementById("rrRisk"), rewardEl = document.getElementById("rrReward");
+        const ratioEl = document.getElementById("rrRatio"), potentialEl = document.getElementById("rrPotential");
+        const unitEl = document.getElementById("rrUnitLabel"), riskBar = document.getElementById("rrRiskBar"), rewardBar = document.getElementById("rrRewardBar");
+
+        if (!values.entry || !values.sl || !values.tp || !values.lot) {
+            riskEl.textContent = "-"; rewardEl.textContent = "-"; ratioEl.textContent = "-"; potentialEl.textContent = "-"; unitEl.textContent = "Pips";
+            updateBars(0, 0, riskBar, rewardBar); return;
+        }
+        const metrics = calculateMetrics(values);
+        riskEl.textContent = formatNumber(metrics.riskUnits, 2); rewardEl.textContent = formatNumber(metrics.rewardUnits, 2);
+        ratioEl.textContent = "1:" + formatNumber(metrics.rr, 2); potentialEl.textContent = formatCurrency(metrics.rewardDollar);
+        unitEl.textContent = metrics.unitLabel; updateBars(metrics.riskUnits, metrics.rewardUnits, riskBar, rewardBar);
+    }
+
+    function calculateRR() {
+        const values = {
+            direction: document.getElementById("calcDirection").value, instrument: document.getElementById("calcInstrument").value,
+            entry: toNumber(document.getElementById("calcEntry").value), sl: toNumber(document.getElementById("calcSL").value),
+            tp: toNumber(document.getElementById("calcTP").value), lot: toNumber(document.getElementById("calcLot").value),
+            status: "OPEN", pair: ""
+        };
+
+        const riskEl = document.getElementById("calcRisk"), rewardEl = document.getElementById("calcReward");
+        const ratioEl = document.getElementById("calcRatio"), riskDollarEl = document.getElementById("calcRiskDollar");
+        const rewardDollarEl = document.getElementById("calcRewardDollar"), riskPercentEl = document.getElementById("calcRiskPercent");
+        const unitEl = document.getElementById("calcUnitLabel"), riskBar = document.getElementById("calcRiskBar"), rewardBar = document.getElementById("calcRewardBar");
+
+        if (!values.entry || !values.sl || !values.tp) {
+            riskEl.textContent = "-"; rewardEl.textContent = "-"; ratioEl.textContent = "-";
+            riskDollarEl.textContent = "-"; rewardDollarEl.textContent = "-"; riskPercentEl.textContent = "-"; unitEl.textContent = "Pips";
+            updateBars(0, 0, riskBar, rewardBar); return;
+        }
+
+        const metrics = calculateMetrics(values);
+        const riskPercent = balance.amount > 0 && values.lot ? metrics.riskDollar / balance.amount * 100 : 0;
+
+        riskEl.textContent = formatNumber(metrics.riskUnits, 2); rewardEl.textContent = formatNumber(metrics.rewardUnits, 2);
+        ratioEl.textContent = "1:" + formatNumber(metrics.rr, 2);
+        riskDollarEl.textContent = values.lot ? formatCurrency(metrics.riskDollar) : "-";
+        rewardDollarEl.textContent = values.lot ? formatCurrency(metrics.rewardDollar) : "-";
+        riskPercentEl.textContent = values.lot ? formatNumber(riskPercent, 2) + "%" : "-";
+        unitEl.textContent = metrics.unitLabel; updateBars(metrics.riskUnits, metrics.rewardUnits, riskBar, rewardBar);
+    }
+
+    function updateBars(risk, reward, riskBar, rewardBar) {
+        const total = risk + reward;
+        if (!total || total <= 0) { riskBar.style.width = "0%"; rewardBar.style.width = "0%"; return; }
+        riskBar.style.width = (risk / total * 100) + "%"; rewardBar.style.width = (reward / total * 100) + "%";
+    }
+
+    function addTrade() {
+        const values = getFormValues();
+        if (!values.date || !values.pair || !values.lot || !values.entry || !values.sl || !values.tp) {
+            showToast("Lengkapi tanggal, pair, lot, entry, SL, dan TP.", "error"); return;
+        }
+        if (values.direction === "BUY") {
+            if (!(values.sl < values.entry && values.tp > values.entry)) { showToast("Untuk BUY, SL harus di bawah entry dan TP di atas entry.", "error"); return; }
+        } else {
+            if (!(values.sl > values.entry && values.tp < values.entry)) { showToast("Untuk SELL, SL harus di atas entry dan TP di bawah entry.", "error"); return; }
+        }
+
+        const metrics = calculateMetrics(values);
+        const trade = {
+            id: Date.now(), date: values.date, pair: values.pair, instrument: metrics.type, direction: values.direction,
+            lot: values.lot, entry: values.entry, sl: values.sl, tp: values.tp, close: metrics.effectiveClose, status: values.status, note: values.note,
+            unitLabel: metrics.unitLabel, riskUnits: metrics.riskUnits, rewardUnits: metrics.rewardUnits, rr: metrics.rr, pl: metrics.pl,
+            riskDollar: metrics.riskDollar, rewardDollar: metrics.rewardDollar
+        };
+
+        trades.push(trade); saveData(); clearForm(); renderTradeTable(); updateDashboard(); updateRecap();
+        showToast("Trade berhasil disimpan.", "success");
+    }
+
+    function clearForm() {
+        document.getElementById("tradePair").value = ""; document.getElementById("tradeInstrument").value = "gold";
+        document.getElementById("tradeDirection").value = "BUY"; document.getElementById("tradeLot").value = "";
+        document.getElementById("tradeEntry").value = ""; document.getElementById("tradeSL").value = "";
+        document.getElementById("tradeTP").value = ""; document.getElementById("tradeClose").value = "";
+        document.getElementById("tradeStatus").value = "OPEN"; document.getElementById("tradeNote").value = "";
+        setToday(); previewRR();
+    }
+
+    function renderTradeTable() {
+        const tbody = document.getElementById("tradeTableBody");
+        const emptyState = document.getElementById("emptyState");
+
+        const total = trades.length;
+        const wins = trades.filter(t => t.status === "WIN").length;
+        const losses = trades.filter(t => t.status === "LOSS").length;
+        const opens = trades.filter(t => t.status === "OPEN").length;
+
+        document.getElementById("statTotal").textContent = total;
+        document.getElementById("statWin").textContent = wins;
+        document.getElementById("statLoss").textContent = losses;
+        document.getElementById("statOpen").textContent = opens;
+        document.getElementById("navBadgeTrades").textContent = total;
+
+        if (!total) { tbody.innerHTML = ""; if (emptyState) emptyState.style.display = "block"; return; }
+        if (emptyState) emptyState.style.display = "none";
+
+        const sorted = [...trades].sort((a, b) => new Date(b.date + "T00:00:00") - new Date(a.date + "T00:00:00") || b.id - a.id);
+
+        tbody.innerHTML = sorted.map((trade, index) => {
+            const plText = trade.status === "OPEN"
+                ? `<span class="muted">-</span>`
+                : `<span class="${trade.pl >= 0 ? "text-profit" : "text-loss"}">${formatCurrency(trade.pl)}</span>`;
+            return `
+                <tr style="animation-delay: ${index * 35}ms">
+                    <td>${formatDate(trade.date)}</td>
+                    <td><strong>${escapeHtml(trade.pair)}</strong></td>
+                    <td><span class="badge ${trade.direction === "BUY" ? "buy" : "sell"}">${trade.direction}</span></td>
+                    <td>${formatNumber(trade.lot, 2)}</td>
+                    <td>${formatPrice(trade.entry)}</td>
+                    <td>${formatPrice(trade.sl)}</td>
+                    <td>${formatPrice(trade.tp)}</td>
+                    <td>${trade.close === null || trade.close === undefined ? "-" : formatPrice(trade.close)}</td>
+                    <td>${trade.rr ? "1:" + formatNumber(trade.rr, 2) : "-"}</td>
+                    <td>${plText}</td>
+                    <td><span class="badge ${statusBadge(trade.status)}">${statusLabel(trade.status)}</span></td>
+                    <td>
+                        <div style="display:flex; gap:6px;">
+                            <button class="icon-btn" title="Edit" onclick="editTrade(${trade.id})">
+                                <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"></path></svg>
+                            </button>
+                            <button class="icon-btn danger" title="Hapus" onclick="deleteTrade(${trade.id})">
+                                <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"></path></svg>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join("");
+    }
+
+    function editTrade(id) {
+        const trade = trades.find(item => item.id === id);
+        if (!trade) return;
+        document.getElementById("tradeDate").value = trade.date;
+        document.getElementById("tradePair").value = trade.pair;
+        document.getElementById("tradeInstrument").value = trade.instrument || "gold";
+        document.getElementById("tradeDirection").value = trade.direction;
+        document.getElementById("tradeLot").value = trade.lot;
+        document.getElementById("tradeEntry").value = trade.entry;
+        document.getElementById("tradeSL").value = trade.sl;
+        document.getElementById("tradeTP").value = trade.tp;
+        document.getElementById("tradeClose").value = trade.close ?? "";
+        document.getElementById("tradeStatus").value = trade.status;
+        document.getElementById("tradeNote").value = trade.note || "";
+
+        trades = trades.filter(item => item.id !== id);
+        saveData(); renderTradeTable(); updateDashboard(); updateRecap(); previewRR(); activateTab("newtrade");
+        showToast("Trade dimuat ke form. Simpan kembali setelah diubah.", "info");
+    }
+
+    function deleteTrade(id) {
+        if (!confirm("Hapus trade ini?")) return;
+        trades = trades.filter(item => item.id !== id);
+        saveData(); renderTradeTable(); updateDashboard(); updateRecap();
+        showToast("Trade dihapus.", "info");
+    }
+
+    function clearAllTrades() {
+        if (!trades.length) { showToast("Tidak ada trade untuk dihapus.", "info"); return; }
+        if (!confirm("Hapus semua trade? Data tidak dapat dikembalikan.")) return;
+        trades = []; saveData(); renderTradeTable(); updateDashboard(); updateRecap();
+        showToast("Semua trade dihapus.", "info");
+    }
+
+    function updateDashboard() {
+        const closed = trades.filter(t => t.status !== "OPEN");
+        const totalPL = closed.reduce((sum, t) => sum + toNumber(t.pl), 0);
+        const currentBalance = balance.amount + totalPL;
+
+        setMetric(document.getElementById("dashInitialBalance"), balance.amount, { prefix: balance.currency });
+        setMetric(document.getElementById("dashCurrentBalance"), currentBalance, { prefix: balance.currency });
+
+        const currentEl = document.getElementById("dashCurrentBalance");
+        if (currentEl) currentEl.style.color = totalPL >= 0 ? "var(--profit)" : "var(--loss)";
+
+        const sidebarBalanceEl = document.getElementById("sidebarBalance");
+        if (sidebarBalanceEl) sidebarBalanceEl.textContent = balance.currency + formatNumber(balance.amount, 2);
+
+        const now = new Date();
+        const monthTrades = trades.filter(t => {
+            const d = new Date(t.date + "T00:00:00");
+            return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+        });
+
+        const monthClosed = monthTrades.filter(t => t.status !== "OPEN");
+        const monthlyPL = monthClosed.reduce((sum, t) => sum + toNumber(t.pl), 0);
+
+        const monthlyEl = document.getElementById("dashMonthlyPL");
+        setMetric(monthlyEl, monthlyPL, { prefix: balance.currency, signed: true });
+        if (monthlyEl) monthlyEl.style.color = monthlyPL >= 0 ? "var(--profit)" : "var(--loss)";
+
+        const wins = monthClosed.filter(t => t.status === "WIN").length;
+        const losses = monthClosed.filter(t => t.status === "LOSS").length;
+        const winRate = wins + losses > 0 ? wins / (wins + losses) * 100 : 0;
+
+        setMetric(document.getElementById("dashWinRate"), winRate, { suffix: "%", decimals: 1 });
+        const bar = document.getElementById("winRateBar");
+        if (bar) { bar.style.width = winRate + "%"; bar.classList.toggle("bad", winRate < 50); }
+
+        setMetric(document.getElementById("dashTotalTrades"), monthTrades.length, { decimals: 0 });
+    }
+
+    function populateRecapSelectors() {
+        const monthSelect = document.getElementById("recapMonth");
+        const yearSelect = document.getElementById("recapYear");
+        if (!monthSelect || !yearSelect) return;
+
+        const months = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
+        months.forEach((m, i) => {
+            const o = document.createElement("option");
+            o.value = i; o.textContent = m;
+            monthSelect.appendChild(o);
+        });
+        const currentYear = new Date().getFullYear();
+        for (let y = currentYear - 3; y <= currentYear + 1; y++) {
+            const o = document.createElement("option");
+            o.value = y; o.textContent = y;
+            yearSelect.appendChild(o);
+        }
+        monthSelect.value = new Date().getMonth();
+        yearSelect.value = currentYear;
+    }
+
+    function updateRecap() {
+        const monthSelect = document.getElementById("recapMonth");
+        const yearSelect = document.getElementById("recapYear");
+        if (!monthSelect || !yearSelect) return;
+
+        const month = parseInt(monthSelect.value, 10);
+        const year = parseInt(yearSelect.value, 10);
+
+        const monthTrades = trades.filter(t => {
+            const d = new Date(t.date + "T00:00:00");
+            return d.getMonth() === month && d.getFullYear() === year;
+        });
+
+        const closed = monthTrades.filter(t => t.status !== "OPEN");
+        const wins = closed.filter(t => t.status === "WIN");
+        const losses = closed.filter(t => t.status === "LOSS");
+        const breakEvens = closed.filter(t => t.status === "BE");
+        const opens = monthTrades.filter(t => t.status === "OPEN");
+
+        const beforeMonth = trades.filter(t => {
+            const d = new Date(t.date + "T00:00:00");
+            return t.status !== "OPEN" && (d.getFullYear() < year || (d.getFullYear() === year && d.getMonth() < month));
+        });
+
+        const plBefore = beforeMonth.reduce((sum, t) => sum + toNumber(t.pl), 0);
+        const startBalance = balance.amount + plBefore;
+
+        const grossProfit = wins.reduce((sum, t) => sum + toNumber(t.pl), 0);
+        const grossLoss = losses.reduce((sum, t) => sum + toNumber(t.pl), 0);
+        const netPL = grossProfit + grossLoss;
+        const endBalance = startBalance + netPL;
+        const returnPct = startBalance > 0 ? netPL / startBalance * 100 : 0;
+
+        const winRate = wins.length + losses.length > 0 ? wins.length / (wins.length + losses.length) * 100 : 0;
+        const avgWin = wins.length ? grossProfit / wins.length : 0;
+        const avgLoss = losses.length ? grossLoss / losses.length : 0;
+        const bestTrade = closed.length ? Math.max(...closed.map(t => toNumber(t.pl))) : 0;
+        const worstTrade = closed.length ? Math.min(...closed.map(t => toNumber(t.pl))) : 0;
+
+        let profitFactor = 0;
+        if (grossLoss < 0) profitFactor = grossProfit / Math.abs(grossLoss);
+        else if (grossProfit > 0) profitFactor = Infinity;
+
+        let peak = startBalance, running = startBalance, maxDrawdown = 0;
+        [...closed].sort((a, b) => new Date(a.date + "T00:00:00") - new Date(b.date + "T00:00:00")).forEach(t => {
+            running += toNumber(t.pl);
+            if (running > peak) peak = running;
+            const dd = peak - running;
+            if (dd > maxDrawdown) maxDrawdown = dd;
+        });
+
+        const avgRR = monthTrades.length ? monthTrades.reduce((s, t) => s + toNumber(t.rr), 0) / monthTrades.length : 0;
+        const avgLot = monthTrades.length ? monthTrades.reduce((s, t) => s + toNumber(t.lot), 0) / monthTrades.length : 0;
+        const totalLot = monthTrades.reduce((s, t) => s + toNumber(t.lot), 0);
+        const avgRiskDollar = losses.length ? Math.abs(grossLoss) / losses.length : 0;
+        const riskPerTrade = startBalance > 0 ? avgRiskDollar / startBalance * 100 : 0;
+
+        const pairCount = {};
+        monthTrades.forEach(t => { pairCount[t.pair] = (pairCount[t.pair] || 0) + 1; });
+        const favoritePair = Object.entries(pairCount).sort((a, b) => b[1] - a[1])[0];
+
+        setMetric(document.getElementById("recapTotalTrade"), monthTrades.length, { decimals: 0 });
+        setMetric(document.getElementById("recapWin"), wins.length, { decimals: 0 });
+        setMetric(document.getElementById("recapLoss"), losses.length, { decimals: 0 });
+        setMetric(document.getElementById("recapBE"), breakEvens.length, { decimals: 0 });
+        setMetric(document.getElementById("recapOpen"), opens.length, { decimals: 0 });
+        setMetric(document.getElementById("recapWinRate"), winRate, { suffix: "%", decimals: 1 });
+        setMetric(document.getElementById("recapStartBalance"), startBalance, { prefix: balance.currency });
+        setMetric(document.getElementById("recapTotalProfit"), grossProfit, { prefix: balance.currency, signed: true });
+        setMetric(document.getElementById("recapTotalLoss"), grossLoss, { prefix: balance.currency });
+
+        const netEl = document.getElementById("recapNetPL");
+        setMetric(netEl, netPL, { prefix: balance.currency, signed: true });
+        if (netEl) netEl.style.color = netPL >= 0 ? "var(--profit)" : "var(--loss)";
+
+        const endEl = document.getElementById("recapEndBalance");
+        setMetric(endEl, endBalance, { prefix: balance.currency });
+        if (endEl) endEl.style.color = netPL >= 0 ? "var(--profit)" : "var(--loss)";
+
+        const returnEl = document.getElementById("recapReturn");
+        setMetric(returnEl, returnPct, { suffix: "%", signed: true, decimals: 2 });
+        if (returnEl) returnEl.style.color = returnPct >= 0 ? "var(--profit)" : "var(--loss)";
+
+        setMetric(document.getElementById("recapAvgWin"), avgWin, { prefix: balance.currency, signed: true });
+        setMetric(document.getElementById("recapAvgLoss"), avgLoss, { prefix: balance.currency });
+        setMetric(document.getElementById("recapBestTrade"), bestTrade, { prefix: balance.currency, signed: true });
+        setMetric(document.getElementById("recapWorstTrade"), worstTrade, { prefix: balance.currency });
+
+        const pfEl = document.getElementById("recapProfitFactor");
+        if (profitFactor === Infinity) { if (pfEl) pfEl.textContent = "Tidak terbatas"; }
+        else setMetric(pfEl, profitFactor, { decimals: 2 });
+
+        setMetric(document.getElementById("recapDrawdown"), -maxDrawdown, { prefix: balance.currency });
+        const rrEl = document.getElementById("recapAvgRR");
+        if (rrEl) rrEl.textContent = "1:" + formatNumber(avgRR, 2);
+        setMetric(document.getElementById("recapAvgLot"), avgLot, { decimals: 2 });
+        setMetric(document.getElementById("recapTotalLot"), totalLot, { decimals: 2 });
+        setMetric(document.getElementById("recapRiskPerTrade"), riskPerTrade, { suffix: "%", decimals: 2 });
+        
+        const favEl = document.getElementById("recapFavPair");
+        if (favEl) favEl.textContent = favoritePair ? favoritePair[0] + " (" + favoritePair[1] + " trade)" : "-";
+    }
+
+    function showBalanceModal() {
+        const modal = document.getElementById("balanceModal");
+        if (!modal) return;
+        modal.classList.add("active");
+        document.getElementById("inputBalance").value = balance.amount || "";
+        document.getElementById("inputCurrency").value = balance.currency || "$";
+    }
+
+    function closeBalanceModal() {
+        const modal = document.getElementById("balanceModal");
+        if (modal) modal.classList.remove("active");
+    }
+
+    function saveBalance() {
+        const amount = toNumber(document.getElementById("inputBalance").value);
+        const currency = document.getElementById("inputCurrency").value;
+        if (!amount || amount < 0) { showToast("Masukkan saldo awal yang valid.", "error"); return; }
+        balance = { amount, currency };
+        saveData(); closeBalanceModal(); updateDashboard(); updateRecap(); calculateRR();
+        showToast("Saldo awal disimpan.", "success");
+    }
+
+    function exportCSV() {
+        if (!trades.length) { showToast("Tidak ada data untuk diexport.", "error"); return; }
+        const headers = ["Tanggal","Pair","Instrumen","Direction","Lot","Entry","SL","TP","Close","Unit","Risk","Reward","RR","Risk Nominal","Reward Nominal","P/L","Status","Catatan"];
+        const rows = trades.map(t => [
+            t.date, t.pair, t.instrument || "", t.direction, t.lot, t.entry, t.sl, t.tp,
+            t.close ?? "", t.unitLabel || "", t.riskUnits ?? "", t.rewardUnits ?? "",
+            t.rr ? "1:" + t.rr : "", t.riskDollar ?? "", t.rewardDollar ?? "", t.pl ?? "",
+            t.status, t.note || ""
+        ]);
+        const csv = [headers, ...rows].map(r => r.map(csvEscape).join(",")).join("\n");
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "trading-plan-" + todayString() + ".csv";
+        link.click();
+        URL.revokeObjectURL(url);
+        showToast("CSV berhasil diexport.", "success");
+    }
+
+    function setMetric(el, value, options = {}) {
+        if (!el) return;
+        const { prefix = "", suffix = "", decimals = 2, signed = false } = options;
+        const end = Number(value) || 0;
+        const start = parseFloat(el.dataset.raw || "0");
+        el.dataset.raw = end;
+        el.classList.remove("value-flash");
+        void el.offsetWidth;
+        el.classList.add("value-flash");
+        const duration = 700;
+        const startTime = performance.now();
+        function format(val) {
+            const abs = formatNumber(Math.abs(val), decimals);
+            if (signed) return (val < 0 ? "-" : "+") + prefix + abs + suffix;
+            return (val < 0 ? "-" : "") + prefix + abs + suffix;
+        }
+        function tick(now) {
+            const progress = Math.min((now - startTime) / duration, 1);
+            const eased = 1 - Math.pow(1 - progress, 3);
+            const current = start + (end - start) * eased;
+            el.textContent = format(current);
+            if (progress < 1) requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+    }
+
+    function showToast(message, type = "info") {
+        const container = document.getElementById("toastContainer");
+        if (!container) return;
+        const toast = document.createElement("div");
+        toast.className = "toast " + type;
+        toast.innerHTML = `<span class="toast-dot"></span><span>${escapeHtml(message)}</span>`;
+        container.appendChild(toast);
+        setTimeout(() => {
+            toast.classList.add("hide");
+            setTimeout(() => toast.remove(), 300);
+        }, 3200);
+    }
+
+    function setToday() {
+        const el = document.getElementById("tradeDate");
+        if (el) el.value = todayString();
+    }
+
+    function todayString() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+
+    function formatDate(dateStr) {
+        if (!dateStr) return "-";
+        const d = new Date(dateStr + "T00:00:00");
+        if (Number.isNaN(d.getTime())) return dateStr;
+        return d.toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
+    }
+
+    function formatNumber(value, decimals = 2) {
+        const num = Number(value) || 0;
+        return num.toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    }
+
+    function formatCurrency(value, decimals = 2) {
+        const num = Number(value) || 0;
+        return (num < 0 ? "-" : "") + balance.currency + formatNumber(Math.abs(num), decimals);
+    }
+
+    function formatPrice(value) {
+        const num = Number(value);
+        if (Number.isNaN(num)) return "-";
+        if (Math.abs(num) >= 1000) return formatNumber(num, 2);
+        if (Math.abs(num) >= 10) return formatNumber(num, 3);
+        return formatNumber(num, 5);
+    }
+
+    function statusLabel(status) { return { OPEN: "Open", WIN: "Win", LOSS: "Loss", BE: "BE" }[status] || status; }
+    function statusBadge(status) { return { OPEN: "open", WIN: "win", LOSS: "loss", BE: "be" }[status] || "open"; }
+
+    function toNumber(value) { const n = parseFloat(value); return Number.isNaN(n) ? 0 : n; }
+    function round2(value) { return Math.round((Number(value) || 0) * 100) / 100; }
+
+    function escapeHtml(value) {
+        return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#039;");
+    }
+
+    function csvEscape(value) { return `"${String(value ?? "").replaceAll('"', '""')}"`; }
+</script>
+</body>
+</html>
+```
